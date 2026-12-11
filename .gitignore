@@ -1,0 +1,13 @@
+# Python cache & môi trường ảo (nếu có dùng venv)
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+
+# File bản đồ xuất ra khi chạy thử
+Sourcecode/route_map.html
+
+# File dữ liệu bản đồ tải về (nặng, không nên push lên GitHub)
+Sourcecode/data/*.graphml
+Sourcecode/data/*.pkl
