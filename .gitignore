@@ -4,7 +4,10 @@ __pycache__/
 venv/
 env/
 
+route_map.html
 Sourcecode/route_map.html
 
-Sourcecode/data/*.graphml
-Sourcecode/data/*.pkl
+*.graphml
+*.pkl
+cache/
+Sourcecode/cache/
