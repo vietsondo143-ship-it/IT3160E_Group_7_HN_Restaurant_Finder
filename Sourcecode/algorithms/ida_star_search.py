@@ -1,10 +1,8 @@
-"""A* tìm đường ngắn nhất tới nhà hàng thỏa mãn các ràng buộc."""
+"""IDA* tìm đường ngắn nhất tới nhà hàng thỏa mãn các ràng buộc."""
 
-import heapq
 import math
-from itertools import count
-from typing import Dict, Hashable, List, Mapping, Optional, Sequence, Tuple
-
+from time import perf_counter
+from typing import Dict, Hashable, List, Mapping, Optional, Sequence, Set, Tuple, Union
 
 Node = Hashable
 Graph = Mapping[Node, Sequence[Tuple[Node, float]]]
@@ -16,7 +14,7 @@ def haversine_distance(
     coordinate_a: Tuple[float, float],
     coordinate_b: Tuple[float, float],
 ) -> float:
-    """Tính khoảng cách Haversine giữa hai tọa độ GPS, trả về km."""
+    """Tính khoảng cách Haversine giữa hai tọa độ GPS (lat, lng), trả về km."""
     latitude_a, longitude_a = coordinate_a
     latitude_b, longitude_b = coordinate_b
 
@@ -46,7 +44,7 @@ def heuristic(
     goal_nodes: Sequence[Node],
     coordinates: Optional[Coordinates] = None,
 ) -> float:
-    #Ước lượng khoảng cách từ node tới nhà hàng gần nhất trong goal_nodes.
+    """Ước lượng khoảng cách từ node tới nhà hàng gần nhất trong goal_nodes."""
     if not goal_nodes or coordinates is None:
         return 0.0
     if node not in coordinates:
@@ -62,17 +60,7 @@ def heuristic(
     )
 
 
-def reconstruct_path(came_from: Mapping[Node, Node], current: Node) -> List[Node]:
-    #Dựng đường đi từ node bắt đầu tới node hiện tại
-    path = [current]
-    while current in came_from:
-        current = came_from[current]
-        path.append(current)
-    path.reverse()
-    return path
-
-
-def a_star_search(
+def ida_star_search(
     graph: Graph,
     start: Node,
     restaurant_info: RestaurantData,
@@ -80,27 +68,23 @@ def a_star_search(
     min_rating: float,
     max_distance: float,
     coordinates: Optional[Coordinates] = None,
+    timeout_seconds: Optional[float] = 5.0,
 ) -> Optional[Tuple[Node, List[Node], float]]:
     """
-    Tìm nhà hàng đạt điều kiện có đường đi ngắn nhất từ start.
-
-    graph[u] chứa các cặp (node_kề, độ_dài_cạnh_km). Đồ thị vô hướng cần
-    khai báo mỗi cạnh ở danh sách kề của cả hai đầu. restaurant_info lưu
-    "price" và "rating" cho từng node nhà hàng.
-
+    Tìm nhà hàng đạt điều kiện có đường đi ngắn nhất từ start bằng IDA*.
     Trả về (node_nhà_hàng, đường_đi, tổng_km), hoặc None nếu không có kết quả.
     """
     if start not in graph:
         raise ValueError("Node bắt đầu không tồn tại trong graph.")
     if not math.isfinite(max_distance) or max_distance < 0:
         raise ValueError("max_distance phải là số hữu hạn không âm.")
+    if timeout_seconds is not None and (not math.isfinite(timeout_seconds) or timeout_seconds < 0):
+        raise ValueError("timeout_seconds phải là số hữu hạn không âm.")
 
     eligible_restaurants: List[Node] = []
     for restaurant_node, info in restaurant_info.items():
         if "price" not in info or "rating" not in info:
-            raise ValueError(
-                "Mỗi nhà hàng phải có đủ thông tin 'price' và 'rating'."
-            )
+            raise ValueError("Mỗi nhà hàng phải có đủ thông tin 'price' và 'rating'.")
 
         price = info["price"]
         rating = info["rating"]
@@ -109,57 +93,71 @@ def a_star_search(
 
         if price <= max_price and rating >= min_rating:
             if restaurant_node not in graph:
-                raise ValueError(
-                    "Node nhà hàng đạt điều kiện không tồn tại trong graph."
-                )
+                raise ValueError("Node nhà hàng đạt điều kiện không tồn tại trong graph.")
             eligible_restaurants.append(restaurant_node)
 
     if not eligible_restaurants:
         return None
 
-    eligible_set = set(eligible_restaurants)
-    came_from: Dict[Node, Node] = {}
-    g_score: Dict[Node, float] = {start: 0.0}
+    goals: Set[Node] = set(eligible_restaurants)
+    if start in goals:
+        return start, [start], 0.0
 
-    # Mỗi phần tử gồm (f_score, số_thứ_tự, g_score, node).
-    # Bộ đếm tránh việc heapq phải so sánh trực tiếp các node khi hòa điểm.
-    sequence = count()
-    open_heap: List[Tuple[float, int, float, Node]] = []
-    start_h = heuristic(start, eligible_restaurants, coordinates)
-    heapq.heappush(open_heap, (start_h, next(sequence), 0.0, start))
+    start_time = perf_counter()
+    deadline = start_time + timeout_seconds if timeout_seconds is not None else math.inf
 
-    while open_heap:
-        _, _, current_g, current = heapq.heappop(open_heap)
+    path: List[Node] = [start]
+    curr_path: Set[Node] = {start}
 
-        # Bỏ qua mục cũ nếu node đã được tìm thấy bằng đường ngắn hơn.
-        best_known_g = g_score.get(current, math.inf)
-        if current_g > best_known_g:
-            continue
+    def search_with_bound(
+        node: Node, g: float, bound: float
+    ) -> Union[Tuple[Node, List[Node], float], float, str]:
+        if perf_counter() >= deadline:
+            return "TIMEOUT"
 
-        # Chỉ dừng khi nhà hàng hợp lệ được lấy ra khỏi hàng đợi ưu tiên.
-        if current in eligible_set:
-            return current, reconstruct_path(came_from, current), current_g
+        f = g + heuristic(node, eligible_restaurants, coordinates)
+        if f > bound:
+            return f
 
-        # Duyệt các node kề và cộng trọng số thực tế của cạnh.
-        for neighbor, edge_distance in graph.get(current, ()):
-            if not math.isfinite(edge_distance) or edge_distance < 0:
+        if node in goals:
+            return node, path.copy(), g
+
+        next_bound = math.inf
+        for neighbor, length in graph.get(node, ()):
+            if not math.isfinite(length) or length < 0:
                 raise ValueError("Độ dài cạnh phải là số hữu hạn không âm.")
             if neighbor not in graph:
                 raise ValueError("Mọi node trong cạnh phải tồn tại trong graph.")
-
-            tentative_g = current_g + edge_distance
-            if tentative_g > max_distance:
+            if neighbor in curr_path:
                 continue
 
-            if tentative_g < g_score.get(neighbor, math.inf):
-                came_from[neighbor] = current
-                g_score[neighbor] = tentative_g
-                estimated_total = tentative_g + heuristic(
-                    neighbor, eligible_restaurants, coordinates
-                )
-                heapq.heappush(
-                    open_heap,
-                    (estimated_total, next(sequence), tentative_g, neighbor),
-                )
+            path.append(neighbor)
+            curr_path.add(neighbor)
+
+            outcome = search_with_bound(neighbor, g + length, bound)
+
+            curr_path.remove(neighbor)
+            path.pop()
+
+            if outcome == "TIMEOUT" or isinstance(outcome, tuple):
+                return outcome
+            next_bound = min(next_bound, outcome)
+
+        return next_bound
+
+    bound = heuristic(start, eligible_restaurants, coordinates)
+    while bound <= max_distance:
+        try:
+            outcome = search_with_bound(start, 0.0, bound)
+        except RecursionError:
+            return None
+
+        if outcome == "TIMEOUT":
+            return None
+        if isinstance(outcome, tuple):
+            return outcome
+        if outcome == math.inf:
+            return None
+        bound = outcome
 
     return None
