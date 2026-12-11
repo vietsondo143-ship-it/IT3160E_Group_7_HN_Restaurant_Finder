@@ -1,8 +1,8 @@
-"""IDA* tìm đường ngắn nhất tới nhà hàng thỏa mãn các ràng buộc."""
+"""IDA* search algorithm to find the shortest path to an eligible restaurant."""
 
 import math
 from time import perf_counter
-from typing import Dict, Hashable, List, Mapping, Optional, Sequence, Set, Tuple, Union
+from typing import Hashable, List, Mapping, Optional, Sequence, Set, Tuple, Union
 
 Node = Hashable
 Graph = Mapping[Node, Sequence[Tuple[Node, float]]]
@@ -14,14 +14,14 @@ def haversine_distance(
     coordinate_a: Tuple[float, float],
     coordinate_b: Tuple[float, float],
 ) -> float:
-    """Tính khoảng cách Haversine giữa hai tọa độ GPS (lat, lng), trả về km."""
+    """Calculate the Haversine distance between two GPS coordinates (lat, lng) in km."""
     latitude_a, longitude_a = coordinate_a
     latitude_b, longitude_b = coordinate_b
 
     if not (-90 <= latitude_a <= 90 and -90 <= latitude_b <= 90):
-        raise ValueError("Vĩ độ phải nằm trong khoảng từ -90 đến 90.")
+        raise ValueError("Latitude must be between -90 and 90.")
     if not (-180 <= longitude_a <= 180 and -180 <= longitude_b <= 180):
-        raise ValueError("Kinh độ phải nằm trong khoảng từ -180 đến 180.")
+        raise ValueError("Longitude must be between -180 and 180.")
 
     latitude_a = math.radians(latitude_a)
     latitude_b = math.radians(latitude_b)
@@ -44,15 +44,15 @@ def heuristic(
     goal_nodes: Sequence[Node],
     coordinates: Optional[Coordinates] = None,
 ) -> float:
-    """Ước lượng khoảng cách từ node tới nhà hàng gần nhất trong goal_nodes."""
+    """Estimate the straight-line distance (km) from node to the nearest goal in goal_nodes."""
     if not goal_nodes or coordinates is None:
         return 0.0
     if node not in coordinates:
-        raise ValueError("Thiếu tọa độ của node đang được tìm kiếm.")
+        raise ValueError("Missing coordinates for the current search node.")
 
     missing_goals = [goal for goal in goal_nodes if goal not in coordinates]
     if missing_goals:
-        raise ValueError("Thiếu tọa độ của một hoặc nhiều nhà hàng đích.")
+        raise ValueError("Missing coordinates for one or more target restaurant nodes.")
 
     return min(
         haversine_distance(coordinates[node], coordinates[goal])
@@ -71,29 +71,29 @@ def ida_star_search(
     timeout_seconds: Optional[float] = 5.0,
 ) -> Optional[Tuple[Node, List[Node], float]]:
     """
-    Tìm nhà hàng đạt điều kiện có đường đi ngắn nhất từ start bằng IDA*.
-    Trả về (node_nhà_hàng, đường_đi, tổng_km), hoặc None nếu không có kết quả.
+    Find the nearest eligible restaurant from start using IDA* search.
+    Returns (restaurant_node, path, total_distance_km), or None if no match is found.
     """
     if start not in graph:
-        raise ValueError("Node bắt đầu không tồn tại trong graph.")
+        raise ValueError("Start node does not exist in the graph.")
     if not math.isfinite(max_distance) or max_distance < 0:
-        raise ValueError("max_distance phải là số hữu hạn không âm.")
+        raise ValueError("max_distance must be a finite non-negative number.")
     if timeout_seconds is not None and (not math.isfinite(timeout_seconds) or timeout_seconds < 0):
-        raise ValueError("timeout_seconds phải là số hữu hạn không âm.")
+        raise ValueError("timeout_seconds must be a finite non-negative number.")
 
     eligible_restaurants: List[Node] = []
     for restaurant_node, info in restaurant_info.items():
         if "price" not in info or "rating" not in info:
-            raise ValueError("Mỗi nhà hàng phải có đủ thông tin 'price' và 'rating'.")
+            raise ValueError("Each restaurant must contain both 'price' and 'rating'.")
 
         price = info["price"]
         rating = info["rating"]
         if not math.isfinite(price) or not math.isfinite(rating):
-            raise ValueError("Price và rating phải là các số hữu hạn.")
+            raise ValueError("Price and rating must be finite numbers.")
 
         if price <= max_price and rating >= min_rating:
             if restaurant_node not in graph:
-                raise ValueError("Node nhà hàng đạt điều kiện không tồn tại trong graph.")
+                raise ValueError("Eligible restaurant node does not exist in the graph.")
             eligible_restaurants.append(restaurant_node)
 
     if not eligible_restaurants:
@@ -125,9 +125,9 @@ def ida_star_search(
         next_bound = math.inf
         for neighbor, length in graph.get(node, ()):
             if not math.isfinite(length) or length < 0:
-                raise ValueError("Độ dài cạnh phải là số hữu hạn không âm.")
+                raise ValueError("Edge distance must be a finite non-negative number.")
             if neighbor not in graph:
-                raise ValueError("Mọi node trong cạnh phải tồn tại trong graph.")
+                raise ValueError("Every node in an edge must exist in the graph.")
             if neighbor in curr_path:
                 continue
 

@@ -1,10 +1,9 @@
-"""Tải, lưu cache bản đồ đường đi bộ Hà Nội, ánh xạ nhà hàng và cắt đồ thị con."""
+"""Load and cache Hanoi pedestrian map data, map restaurants to nodes, and extract subgraphs."""
 
 import json
-import math
 import pickle
 from pathlib import Path
-from typing import Dict, Hashable, List, Mapping, Optional, Sequence, Tuple
+from typing import Dict, Hashable, List, Tuple
 
 import networkx as nx
 import osmnx as ox
@@ -15,16 +14,16 @@ Graph = Dict[Node, List[Tuple[Node, float]]]
 Coordinates = Dict[Node, Tuple[float, float]]
 RestaurantData = Dict[Node, Dict[str, object]]
 
-# Tâm mặc định: khu vực Bách Khoa / trung tâm Hà Nội
+# Default center: Hanoi University of Science and Technology (HUST) area
 DEFAULT_CENTER = (21.0055, 105.8432)
-# Bán kính tải mặc định 3000m để test nhanh (~10-20s tải lần đầu).
-# Khi muốn phủ toàn bộ 44 phường nội thành, tăng lên 12000 (12km) và xóa file cache .pkl cũ.
+# Default download radius: 3000m for fast initial testing.
+# Increase to 12000 (12km) and delete the old .pkl cache file to cover all 44 inner-city wards.
 DEFAULT_DOWNLOAD_RADIUS_M = 3000
 
-# Dữ liệu nhà hàng giả lập quanh Bách Khoa để test map trước khi có restaurants.json thật
+# Sample restaurant dataset around HUST for testing before restaurants.json is populated
 DUMMY_RESTAURANTS = [
     {
-        "name": "Bún Chả Tạ Quang Bửu (Mẫu)",
+        "name": "Bún Chả Tạ Quang Bửu",
         "address": "Ngõ 40 Tạ Quang Bửu, Bạch Mai, Hà Nội",
         "lat": 21.0041,
         "lng": 105.8475,
@@ -32,7 +31,7 @@ DUMMY_RESTAURANTS = [
         "rating": 4.5,
     },
     {
-        "name": "Cơm Tấm Trần Đại Nghĩa (Mẫu)",
+        "name": "Cơm Tấm Trần Đại Nghĩa",
         "address": "120 Trần Đại Nghĩa, Bạch Mai, Hà Nội",
         "lat": 21.0028,
         "lng": 105.8458,
@@ -40,7 +39,7 @@ DUMMY_RESTAURANTS = [
         "rating": 4.3,
     },
     {
-        "name": "Phở Bò Lê Thanh Nghị (Mẫu)",
+        "name": "Phở Bò Lê Thanh Nghị",
         "address": "85 Lê Thanh Nghị, Bạch Mai, Hà Nội",
         "lat": 21.0022,
         "lng": 105.8489,
@@ -48,7 +47,7 @@ DUMMY_RESTAURANTS = [
         "rating": 4.7,
     },
     {
-        "name": "Bánh Mì Chảo Bách Khoa (Mẫu)",
+        "name": "Bánh Mì Chảo Bách Khoa",
         "address": "15 Tạ Quang Bửu, Bạch Mai, Hà Nội",
         "lat": 21.0068,
         "lng": 105.8460,
@@ -56,7 +55,7 @@ DUMMY_RESTAURANTS = [
         "rating": 4.1,
     },
     {
-        "name": "Lẩu Nướng Đại Cồ Việt (Mẫu)",
+        "name": "Lẩu Nướng Đại Cồ Việt",
         "address": "52 Đại Cồ Việt, Hai Bà Trưng, Hà Nội",
         "lat": 21.0085,
         "lng": 105.8442,
@@ -65,12 +64,12 @@ DUMMY_RESTAURANTS = [
     },
 ]
 
-# Cache KD-Tree trong RAM để tránh dựng lại mỗi lần gọi find_nearest_node / extract_subgraph
+# In-memory KD-Tree cache to avoid rebuilding trees across queries
 _KDTREE_CACHE: Dict[int, Tuple[List[Node], cKDTree]] = {}
 
 
 def _get_kdtree(coordinates: Coordinates) -> Tuple[List[Node], cKDTree]:
-    """Dựng hoặc lấy lại cKDTree từ dictionary tọa độ."""
+    """Build or retrieve a cached cKDTree from the coordinates dictionary."""
     cache_key = id(coordinates)
     if cache_key not in _KDTREE_CACHE:
         node_ids = list(coordinates.keys())
@@ -80,10 +79,10 @@ def _get_kdtree(coordinates: Coordinates) -> Tuple[List[Node], cKDTree]:
 
 
 def _convert_osmnx_to_dict(raw_graph: nx.MultiDiGraph) -> Tuple[Graph, Coordinates]:
-    """Chuyển đồ thị OSMnx sang đồ thị vô hướng chuẩn (trọng số km) và tọa độ (lat, lng)."""
+    """Convert an OSMnx graph into an undirected adjacency list (weights in km) and (lat, lng) map."""
     undirected = raw_graph.to_undirected()
 
-    # Giữ lại thành phần liên thông lớn nhất để tránh các cụm đường bị cô lập
+    # Keep only the largest connected component to avoid isolated road segments
     largest_cc = max(nx.connected_components(undirected), key=len)
     undirected = undirected.subgraph(largest_cc).copy()
 
@@ -91,7 +90,7 @@ def _convert_osmnx_to_dict(raw_graph: nx.MultiDiGraph) -> Tuple[Graph, Coordinat
     for node_id, data in undirected.nodes(data=True):
         coordinates[node_id] = (float(data["y"]), float(data["x"]))
 
-    # Gộp các cạnh song song giữa 2 đỉnh (chỉ giữ cạnh ngắn nhất) và đổi mét -> km
+    # Collapse parallel edges between two nodes (keep the shortest edge) and convert meters to km
     best_edges: Dict[Node, Dict[Node, float]] = {nid: {} for nid in coordinates}
     for u, v, data in undirected.edges(data=True):
         if u == v:
@@ -116,24 +115,24 @@ def _load_or_download_base_graph(
     center: Tuple[float, float] = DEFAULT_CENTER,
     radius_m: int = DEFAULT_DOWNLOAD_RADIUS_M,
 ) -> Tuple[Graph, Coordinates]:
-    """Đọc đồ thị từ cache .pkl/.graphml; nếu chưa có thì tải mới từ OpenStreetMap."""
+    """Load the graph from .pkl/.graphml cache, or download it from OpenStreetMap if missing."""
     graph_path.parent.mkdir(parents=True, exist_ok=True)
     pickle_path = graph_path.with_suffix(".pkl")
 
-    # 1. Ưu tiên đọc file .pkl (nạp cực nhanh ~0.3s)
+    # 1. Prefer loading from .pkl cache (~0.3s startup)
     if pickle_path.exists():
         with open(pickle_path, "rb") as f:
             data = pickle.load(f)
         return data["graph"], data["coordinates"]
 
-    # 2. Nếu có sẵn file .graphml thì đọc rồi lưu cache .pkl
+    # 2. If .graphml exists, parse it and generate the .pkl cache
     if graph_path.exists():
-        print(f"Đang chuyển đổi {graph_path.name} sang cache .pkl...")
+        print(f"Converting {graph_path.name} to .pkl cache...")
         raw_graph = ox.load_graphml(graph_path)
     else:
         print(
-            f"Chưa có dữ liệu bản đồ. Đang tải mạng lưới đường đi bộ bán kính {radius_m}m "
-            f"quanh {center} từ OpenStreetMap..."
+            f"Map data not found. Downloading walkable road network within {radius_m}m "
+            f"around {center} from OpenStreetMap..."
         )
         raw_graph = ox.graph_from_point(center, dist=radius_m, network_type="walk")
         ox.save_graphml(raw_graph, graph_path)
@@ -149,9 +148,9 @@ def find_nearest_node(
     coordinates: Coordinates,
     target_coord: Tuple[float, float],
 ) -> Node:
-    """Tìm ID nút trên đồ thị gần nhất với tọa độ (lat, lng) cho trước."""
+    """Find the graph node ID closest to the given (lat, lng) coordinate."""
     if not coordinates:
-        raise ValueError("Dictionary coordinates đang rỗng.")
+        raise ValueError("Coordinates dictionary is empty.")
     node_ids, tree = _get_kdtree(coordinates)
     _, idx = tree.query(target_coord)
     return node_ids[int(idx)]
@@ -162,8 +161,8 @@ def load_map_data(
     restaurants_path: Path,
 ) -> Tuple[Graph, Coordinates, RestaurantData]:
     """
-    Nạp toàn bộ đồ thị đường đi bộ, tọa độ các nút và ánh xạ nhà hàng vào nút gần nhất.
-    Nếu chưa có restaurants.json, tự động dùng dữ liệu mẫu để test.
+    Load the pedestrian road graph, node coordinates, and snap restaurants to their nearest nodes.
+    Falls back to built-in sample restaurants if restaurants.json is not found.
     """
     graph, coordinates = _load_or_download_base_graph(graph_path)
 
@@ -172,8 +171,8 @@ def load_map_data(
             raw_restaurants = json.load(f)
     else:
         print(
-            f"[Lưu ý] Chưa tìm thấy {restaurants_path.name}. "
-            "Đang dùng 5 quán ăn mẫu quanh Bách Khoa để chạy thử."
+            f"[Notice] {restaurants_path.name} not found. "
+            "Using 5 sample restaurants around HUST for testing."
         )
         raw_restaurants = DUMMY_RESTAURANTS
 
@@ -184,15 +183,15 @@ def load_map_data(
         node_id = find_nearest_node(coordinates, (lat, lng))
 
         entry = {
-            "name": str(item.get("name", f"Quán ăn #{node_id}")),
-            "address": str(item.get("address", "Hà Nội")),
+            "name": str(item.get("name", f"Restaurant #{node_id}")),
+            "address": str(item.get("address", "Hanoi")),
             "price": float(item["price"]),
             "rating": float(item["rating"]),
             "lat": lat,
             "lng": lng,
         }
 
-        # Nếu 2 quán cùng gắn vào 1 ngã tư, ưu tiên giữ quán có rating cao hơn
+        # If multiple restaurants snap to the same intersection, keep the higher-rated one
         if node_id not in restaurant_info or entry["rating"] > restaurant_info[node_id]["rating"]:
             restaurant_info[node_id] = entry
 
@@ -208,11 +207,11 @@ def extract_subgraph(
     margin_km: float = 0.5,
 ) -> Tuple[Graph, Coordinates, RestaurantData]:
     """
-    Cắt đồ thị con trong bán kính (max_distance_km + margin_km) quanh center_coord
-    để tăng tốc tìm kiếm (đặc biệt hiệu quả cho IDA* trên bản đồ lớn).
+    Extract a local subgraph within (max_distance_km + margin_km) around center_coord
+    to accelerate search algorithms (especially IDA*) on large city-wide graphs.
     """
     radius_km = max_distance_km + margin_km
-    # Quy đổi xấp xỉ km sang độ địa lý (1 độ vĩ tuyến ~ 111.32 km)
+    # Approximate conversion from km to degrees (1 degree latitude ~ 111.32 km)
     radius_deg = radius_km / 111.0
 
     node_ids, tree = _get_kdtree(coordinates)

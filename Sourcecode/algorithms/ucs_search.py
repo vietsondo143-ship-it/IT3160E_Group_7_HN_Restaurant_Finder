@@ -1,4 +1,4 @@
-"""Uniform Cost Search (UCS) tìm đường ngắn nhất tới nhà hàng thỏa mãn các ràng buộc."""
+"""Uniform Cost Search (UCS) to find the shortest path to an eligible restaurant."""
 
 import heapq
 import math
@@ -12,7 +12,7 @@ RestaurantData = Mapping[Node, Mapping[str, float]]
 
 
 def reconstruct_path(came_from: Mapping[Node, Node], current: Node) -> List[Node]:
-    """Dựng đường đi từ node bắt đầu tới node hiện tại."""
+    """Reconstruct the path from the start node to the current node."""
     path = [current]
     while current in came_from:
         current = came_from[current]
@@ -28,30 +28,30 @@ def ucs_search(
     max_price: float,
     min_rating: float,
     max_distance: float,
-    coordinates: Optional[Coordinates] = None,  # Giữ tham số để đồng bộ giao diện gọi hàm
+    coordinates: Optional[Coordinates] = None,  # Kept for interface consistency with A* and IDA*
 ) -> Optional[Tuple[Node, List[Node], float]]:
     """
-    Tìm nhà hàng đạt điều kiện có đường đi ngắn nhất từ start bằng UCS.
-    Trả về (node_nhà_hàng, đường_đi, tổng_km), hoặc None nếu không có kết quả.
+    Find the nearest eligible restaurant from start using Uniform Cost Search.
+    Returns (restaurant_node, path, total_distance_km), or None if no match is found.
     """
     if start not in graph:
-        raise ValueError("Node bắt đầu không tồn tại trong graph.")
+        raise ValueError("Start node does not exist in the graph.")
     if not math.isfinite(max_distance) or max_distance < 0:
-        raise ValueError("max_distance phải là số hữu hạn không âm.")
+        raise ValueError("max_distance must be a finite non-negative number.")
 
     eligible_restaurants: List[Node] = []
     for restaurant_node, info in restaurant_info.items():
         if "price" not in info or "rating" not in info:
-            raise ValueError("Mỗi nhà hàng phải có đủ thông tin 'price' và 'rating'.")
+            raise ValueError("Each restaurant must contain both 'price' and 'rating'.")
 
         price = info["price"]
         rating = info["rating"]
         if not math.isfinite(price) or not math.isfinite(rating):
-            raise ValueError("Price và rating phải là các số hữu hạn.")
+            raise ValueError("Price and rating must be finite numbers.")
 
         if price <= max_price and rating >= min_rating:
             if restaurant_node not in graph:
-                raise ValueError("Node nhà hàng đạt điều kiện không tồn tại trong graph.")
+                raise ValueError("Eligible restaurant node does not exist in the graph.")
             eligible_restaurants.append(restaurant_node)
 
     if not eligible_restaurants:
@@ -80,9 +80,9 @@ def ucs_search(
 
         for neighbor, edge_distance in graph.get(current, ()):
             if not math.isfinite(edge_distance) or edge_distance < 0:
-                raise ValueError("Độ dài cạnh phải là số hữu hạn không âm.")
+                raise ValueError("Edge distance must be a finite non-negative number.")
             if neighbor not in graph:
-                raise ValueError("Mọi node trong cạnh phải tồn tại trong graph.")
+                raise ValueError("Every node in an edge must exist in the graph.")
 
             tentative_g = current_g + edge_distance
             if tentative_g > max_distance:
