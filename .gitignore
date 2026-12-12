@@ -1,0 +1,13 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+
+route_map.html
+Sourcecode/route_map.html
+
+*.graphml
+*.pkl
+cache/
+Sourcecode/cache/
