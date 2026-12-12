@@ -107,7 +107,14 @@ def ida_star_search(
     deadline = start_time + timeout_seconds if timeout_seconds is not None else math.inf
 
     path: List[Node] = [start]
-    curr_path: Set[Node] = {start}
+    heuristic_cache = {}
+    best_g = {}
+    cutsoff = {}
+    
+    def h(node : Node) -> float:
+        if node not in heuristic_cache:
+            heuristic_cache[node] = heuristic(node, eligible_restaurants, coordinates)
+        return heuristic_cache[node]
 
     def search_with_bound(
         node: Node, g: float, bound: float
@@ -115,49 +122,60 @@ def ida_star_search(
         if perf_counter() >= deadline:
             return "TIMEOUT"
 
-        f = g + heuristic(node, eligible_restaurants, coordinates)
+        best_g[node] = g
+        
+        f = g + h(node)
         if f > bound:
-            return f
+            cutsoff[node] = f
+            return None
+        
+        cutsoff.pop(node, None)
 
         if node in goals:
             return node, path.copy(), g
 
-        next_bound = math.inf
         for neighbor, length in graph.get(node, ()):
             if not math.isfinite(length) or length < 0:
-                raise ValueError("Edge distance must be a finite non-negative number.")
+                raise ValueError(
+                    "Edge distance must be a finite nonnegative number"
+                )
+            
             if neighbor not in graph:
-                raise ValueError("Every node in an edge must exist in the graph.")
-            if neighbor in curr_path:
+                raise ValueError("Every node in an edge must exist in the graph")
+            
+            tentative_g = g + length
+            
+            if tentative_g > max_distance:
                 continue
-
+            
+            if tentative_g >= best_g.get(neighbor, math.inf):   #get returns cheapest known arrival cost if the node has been visited else inf
+                continue
+            
             path.append(neighbor)
-            curr_path.add(neighbor)
-
-            outcome = search_with_bound(neighbor, g + length, bound)
-
-            curr_path.remove(neighbor)
+            
+            outcome = search_with_bound(neighbor, tentative_g, bound)
+            
             path.pop()
-
-            if outcome == "TIMEOUT" or isinstance(outcome, tuple):
+            
+            if outcome is not None:
                 return outcome
-            next_bound = min(next_bound, outcome)
 
-        return next_bound
+        return None
 
-    bound = heuristic(start, eligible_restaurants, coordinates)
+    bound = h(start)
     while bound <= max_distance:
+        best_g.clear()
+        cutsoff.clear()
         try:
             outcome = search_with_bound(start, 0.0, bound)
         except RecursionError:
             return None
-
+        
         if outcome == "TIMEOUT":
             return None
-        if isinstance(outcome, tuple):
+        if outcome is not None:
             return outcome
-        if outcome == math.inf:
-            return None
-        bound = outcome
-
+        
+        bound = min(cutsoff.values(), default=math.inf)
+        
     return None
