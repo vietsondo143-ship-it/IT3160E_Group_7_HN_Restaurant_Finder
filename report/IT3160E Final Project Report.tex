@@ -53,22 +53,20 @@
 \node at (0,353.2) {\coverfont{\coveritalic}{15}(Course Code: IT3160E)};
 \node at (0,407.3) {\coverfont{\coverbold}{15}Topic:};
 \node at (0,429.9) {\coverfont{\coverbold}{18}Hanoi Restaurant Route Finder};
-\begin{scope}[every node/.style={inner sep=0pt,anchor=base west}]
-\node at (-178.8,465.5) {\coverfont{\coverbold}{14}Students};
-\node at (-4.8,465.5) {\coverfont{\coverbold}{13}Student IDs};
-\foreach \row/\student/\numberid in {
-  0/Đỗ Việt Sơn/202516676,
-  1/Nguyễn Huy Tú/202516684,
-  2/Đặng Huy Khánh/202516661,
-  3/Nguyễn Hiển Minh/202516670,
-  4/Nguyễn Phương Thảo/202516680,
-  5/Nguyễn Thanh Hải/202516654}{
-  \node at (-178.8,{491.2+20*\row}) {\coverfont{\coverbold}{13}\student};
-  \node at (-4.8,{491.2+20*\row}) {\coverfont{\coverbold}{13}\numberid};
-}
-\node at (-178.8,639) {\coverfont{\coverbold}{13}Class: 176273};
-\node at (-178.8,656) {\coverfont{\coverbold}{13}Instructor: Dr. Đàm Quang Tuấn};
-\end{scope}
+\node[anchor=north] at (0,454) {%
+  \coverfont{\coverbold}{13}%
+  \begin{tabular}{@{}l@{\hspace{55bp}}l@{}}
+    Students & Student IDs \\[7bp]
+    Đỗ Việt Sơn       & 202516676 \\[5bp]
+    Nguyễn Huy Tú     & 202516684 \\[5bp]
+    Đặng Huy Khánh    & 202516661 \\[5bp]
+    Nguyễn Hiển Minh  & 202516670 \\[5bp]
+    Nguyễn Phương Thảo & 202516680 \\[5bp]
+    Nguyễn Thanh Hải  & 202516654
+  \end{tabular}%
+};
+\node at (0,639) {\coverfont{\coverbold}{13}Class: 176273};
+\node at (0,656) {\coverfont{\coverbold}{13}Instructor: Dr. Đàm Quang Tuấn};
 \node at (0,709) {\coverfont{\coveritalic}{12}Ha Noi, Dec 2026};
 \end{scope}
 \end{tikzpicture}
