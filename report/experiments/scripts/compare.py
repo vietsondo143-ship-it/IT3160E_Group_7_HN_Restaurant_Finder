@@ -64,17 +64,20 @@ def table(file,fields,items):
     with open(out/file,'w',newline='',encoding='utf-8') as f:
         w=csv.writer(f);w.writerow(fields);w.writerows(items)
 def paired():
+    rng=random.Random(3160)
     rows=[]
     for n,g,a,status,km in b.real_scenarios():
         if km is None:continue
         ref=run(b.ucs_search,g,*a)
         variants={'scan':ast.a_star_search,'cache':cache,'index':index,'zero':zero}
         times={k:[] for k in variants}
-        for i in range(12):
+        for i in range(23):
             names=list(variants)
-            for k in names[i%4:]+names[:i%4]:
+            rng.shuffle(names)
+            for k in names:
                 r=run(variants[k],g,*a)
-                check(r,ref,g,a);times[k].append(r.elapsed_ms)
+                check(r,ref,g,a)
+                if i>=3: times[k].append(r.elapsed_ms)
         for k,fn in variants.items():
             calls=0
             orig=ast.haversine_distance
@@ -94,34 +97,5 @@ def paired():
             f.write(f'{n},{tr.passes},{len(tr.nodes)},{tr.expanded}\n')
     table('paired.csv',['case','mode','haversine','expanded','q1','median','q3','samples_ms'],rows)
 
-def sample():
-    rng=random.Random(3160)
-    starts=rng.sample(sorted(roads),24)
-    records=[]
-    for i,node in enumerate(starts):
-        for case,budget,rating,cap in b.REAL_CASES[:2]+[('short',100000,3,0.8)]:
-            g,xy,local=ml.extract_subgraph(roads,coords,groups,coords[node],cap)
-            g,a=b.prepare(g,xy,local,node,budget,rating,cap)
-            ref=run(b.ucs_search,g,*a)
-            models=list(b.MODELS.items())+[('indexed',index)]
-            rng.shuffle(models)
-            for k,fn in models:
-                trials=[]
-                for j in range(3):
-                    r=run(fn,g,*a)
-                    check(r,ref,g,a)
-                    if r.status in (Status.TIMEOUT,Status.DEPTH_LIMIT):break
-                    trials.append(r.elapsed_ms)
-                completed=len(trials)==3
-                tr=Trace(g,node)
-                if completed:
-                    counted=run(fn,tr,*a)
-                    check(counted,ref,g,a)
-                records.append([node,*coords[node],case,budget,rating,cap,len(a[1]),k,r.status.name,
-                    r.route.distance_km*1000 if r.route else '',st.median(trials) if completed and r.route else '',
-                    tr.expanded if completed and counted.route else '', ' '.join(map(str,trials))])
-        table('origins.csv',['node','lat','lon','case','budget','rating','cap_km','goals','algorithm','status','meters','ms','expanded','samples_ms'],records)
-        print(i+1,len(records),flush=True)
 if __name__ == '__main__':
     paired()
-    sample()
