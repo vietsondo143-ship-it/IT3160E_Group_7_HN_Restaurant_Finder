@@ -23,7 +23,7 @@ def render_route_map(
     if not path:
         raise ValueError("Path is empty; cannot render route map.")
 
-    route_coords = [coordinates[node] for node in path]
+    route_coords = [coordinates[node] for node in path[1:-1]]
     goal_coord = coordinates[goal_node]
 
     # Center the map between the starting location and the target restaurant
@@ -36,23 +36,22 @@ def render_route_map(
         tiles="OpenStreetMap",
     )
 
-    # 1. Dashed line from user's exact GPS coordinate to the nearest graph node (snap-to-node)
-    folium.PolyLine(
-        locations=[start_coord, route_coords[0]],
-        color="#6c757d",
-        weight=3,
-        dash_array="5, 8",
-        tooltip="Snap-to-node walking offset",
-    ).add_to(m)
-
-    # 2. Main walking route polyline along road segments
-    folium.PolyLine(
-        locations=route_coords,
-        color="#0d6efd",
-        weight=5,
-        opacity=0.85,
-        tooltip=f"Walking route ({total_distance_km:.3f} km)",
-    ).add_to(m)
+    for endpoints in ([start_coord, route_coords[0]], [route_coords[-1], goal_coord]):
+        folium.PolyLine(
+            locations=endpoints,
+            color="#6c757d",
+            weight=3,
+            dash_array="5, 8",
+            tooltip="Estimated access distance"
+        ).add_to(m)
+    if len(route_coords) > 1:
+        folium.PolyLine(
+            locations=route_coords,
+            color="#0d6efd",
+            weight=5,
+            opacity=0.85,
+            tooltip=f"Estimated distance ({total_distance_km:.3f} km)"
+        ).add_to(m)
 
     # 3. Starting location marker
     folium.Marker(
@@ -91,7 +90,7 @@ def render_route_map(
     ).add_to(m)
 
     # Automatically fit the map viewport to cover the entire route
-    all_points = [start_coord] + route_coords
+    all_points = [start_coord] + route_coords + [goal_coord]
     m.fit_bounds(all_points, padding=(30, 30))
 
     output_path.parent.mkdir(parents=True, exist_ok=True)

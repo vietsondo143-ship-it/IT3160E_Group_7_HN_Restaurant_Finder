@@ -9,6 +9,7 @@ Graph = Mapping[Node, Sequence[Tuple[Node, float]]]
 Coordinates = Mapping[Node, Tuple[float, float]]
 RestaurantData = Mapping[Node, Mapping[str, float]]
 
+EPS_KM = 1e-9
 
 def haversine_distance(
     coordinate_a: Tuple[float, float],
@@ -118,9 +119,9 @@ def ida_star_search(
 
     def search_with_bound(
         node: Node, g: float, bound: float
-    ) -> Union[Tuple[Node, List[Node], float], float, str]:
+    ) -> Optional[Tuple[Node, List[Node], float]]:
         if perf_counter() >= deadline:
-            return "TIMEOUT"
+            raise TimeoutError("IDA* exceeded its time limit")
 
         best_g[node] = g
         
@@ -145,7 +146,7 @@ def ida_star_search(
             
             tentative_g = g + length
             
-            if tentative_g > max_distance:
+            if tentative_g > max_distance + EPS_KM:
                 continue
             
             if tentative_g >= best_g.get(neighbor, math.inf):   #get returns cheapest known arrival cost if the node has been visited else inf
@@ -163,16 +164,11 @@ def ida_star_search(
         return None
 
     bound = h(start)
-    while bound <= max_distance:
+    while bound <= max_distance + EPS_KM:
         best_g.clear()
         cutsoff.clear()
-        try:
-            outcome = search_with_bound(start, 0.0, bound)
-        except RecursionError:
-            return None
-        
-        if outcome == "TIMEOUT":
-            return None
+        outcome = search_with_bound(start, 0.0, bound)
+    
         if outcome is not None:
             return outcome
         

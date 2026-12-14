@@ -10,6 +10,7 @@ Graph = Mapping[Node, Sequence[Tuple[Node, float]]]
 Coordinates = Mapping[Node, Tuple[float, float]]
 RestaurantData = Mapping[Node, Mapping[str, float]]
 
+EPS_KM = 1e-9
 
 def haversine_distance(
     coordinate_a: Tuple[float, float],
@@ -134,7 +135,7 @@ def a_star_search(
                 raise ValueError("Every node in an edge must exist in the graph.")
 
             tentative_g = current_g + edge_distance
-            if tentative_g > max_distance:
+            if tentative_g > max_distance + EPS_KM:
                 continue
 
             if tentative_g < g_score.get(neighbor, math.inf):

@@ -38,6 +38,14 @@ class RestaurantSearchTests(unittest.TestCase):
                 self.assertEqual(result, (4, [1, 4], 0.2))
 
     def test_ida_timeout(self):
-        # The current API returns None on timeout, even for a reachable goal.
-        result = ida_star_search(GRAPH, 1, PLACES, 100_000, 4.2, 1.2, COORDS, timeout_seconds=0)
-        self.assertIsNone(result)
+        with self.assertRaises(TimeoutError):
+            ida_star_search(
+                GRAPH,
+                1,
+                PLACES,
+                100_000,
+                4.2,
+                1.2,
+                COORDS,
+                timeout_seconds=0
+            )
