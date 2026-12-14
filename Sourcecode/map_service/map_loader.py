@@ -12,7 +12,7 @@ from scipy.spatial import cKDTree
 Node = Hashable
 Graph = Dict[Node, List[Tuple[Node, float]]]
 Coordinates = Dict[Node, Tuple[float, float]]
-RestaurantData = Dict[Node, Dict[str, object]]
+RestaurantData = Dict[Node, List[Dict[str, object]]]
 
 # Default center: Hanoi University of Science and Technology (HUST) area
 DEFAULT_CENTER = (21.0055, 105.8432)
@@ -69,7 +69,6 @@ _KDTREE_CACHE: Dict[int, Tuple[List[Node], cKDTree]] = {}
 
 
 def _get_kdtree(coordinates: Coordinates) -> Tuple[List[Node], cKDTree]:
-    """Build or retrieve a cached cKDTree from the coordinates dictionary."""
     cache_key = id(coordinates)
     if cache_key not in _KDTREE_CACHE:
         node_ids = list(coordinates.keys())
@@ -79,7 +78,6 @@ def _get_kdtree(coordinates: Coordinates) -> Tuple[List[Node], cKDTree]:
 
 
 def _convert_osmnx_to_dict(raw_graph: nx.MultiDiGraph) -> Tuple[Graph, Coordinates]:
-    """Convert an OSMnx graph into an undirected adjacency list (weights in km) and (lat, lng) map."""
     undirected = raw_graph.to_undirected()
 
     # Keep only the largest connected component to avoid isolated road segments
@@ -148,7 +146,6 @@ def find_nearest_node(
     coordinates: Coordinates,
     target_coord: Tuple[float, float],
 ) -> Node:
-    """Find the graph node ID closest to the given (lat, lng) coordinate."""
     if not coordinates:
         raise ValueError("Coordinates dictionary is empty.")
     node_ids, tree = _get_kdtree(coordinates)
@@ -160,10 +157,6 @@ def load_map_data(
     graph_path: Path,
     restaurants_path: Path,
 ) -> Tuple[Graph, Coordinates, RestaurantData]:
-    """
-    Load the pedestrian road graph, node coordinates, and snap restaurants to their nearest nodes.
-    Falls back to built-in sample restaurants if restaurants.json is not found.
-    """
     graph, coordinates = _load_or_download_base_graph(graph_path)
 
     if restaurants_path.exists():
@@ -191,9 +184,7 @@ def load_map_data(
             "lng": lng,
         }
 
-        # If multiple restaurants snap to the same intersection, keep the higher-rated one
-        if node_id not in restaurant_info or entry["rating"] > restaurant_info[node_id]["rating"]:
-            restaurant_info[node_id] = entry
+        restaurant_info.setdefault(node_id, []).append(entry)
 
     return graph, coordinates, restaurant_info
 
@@ -206,12 +197,7 @@ def extract_subgraph(
     max_distance_km: float,
     margin_km: float = 0.5,
 ) -> Tuple[Graph, Coordinates, RestaurantData]:
-    """
-    Extract a local subgraph within (max_distance_km + margin_km) around center_coord
-    to accelerate search algorithms (especially IDA*) on large city-wide graphs.
-    """
     radius_km = max_distance_km + margin_km
-    # Approximate conversion from km to degrees (1 degree latitude ~ 111.32 km)
     radius_deg = radius_km / 111.0
 
     node_ids, tree = _get_kdtree(coordinates)
