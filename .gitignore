@@ -11,3 +11,6 @@ Sourcecode/route_map.html
 *.pkl
 cache/
 Sourcecode/cache/
+
+output/
+report/experiments/results/rerun/
