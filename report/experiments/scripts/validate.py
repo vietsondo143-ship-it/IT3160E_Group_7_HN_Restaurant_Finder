@@ -20,7 +20,10 @@ for p in json.loads((data/'restaurants.json').read_text(encoding='utf8')):
     node=nodes[tree.query(xy)[1]]
     destinations.append((node,p['price'],p['rating'],gap(points[node],xy)))
 rows=list(csv.DictReader((directory/'origins.csv').open()))
-assert len(rows)==288
+models=('UCS','A*','IDA*','zero','cache','indexed','ALT','hybrid')
+assert len(rows)==72*len(models)
+assert len({(r['node'],r['case'],r['algorithm']) for r in rows})==len(rows)
+assert all(len(r['samples_ms'].split())==20 for r in rows)
 profile={}
 limits={}
 for row in rows:
@@ -52,10 +55,11 @@ with (directory/'independent.csv').open('w',newline='') as f:
     for (n,c),v in sorted(ref.items()):wr.writerow([n,c,v])
 with (directory/'summary.csv').open('w',newline='') as f:
     wr=csv.writer(f)
-    wr.writerow(['method','q1_ms','median_ms','q3_ms','median_expanded','median_us_per_expansion','R_squared'])
-    for model in ('UCS','A*','IDA*','indexed'):
+    wr.writerow(['method','q1_ms','median_ms','q3_ms','median_expanded','median_us_per_expansion','R_squared','p95_ms','found'])
+    for model in models:
         subset=[r for r in rows if r['status']=='FOUND' and r['algorithm']==model]
         t=[float(r['ms']) for r in subset]
         e=[int(r['expanded']) for r in subset]
         wr.writerow([model,*st.quantiles(t,n=4,method='inclusive'),st.median(e),
-                     st.median([1000*x/y for x,y in zip(t,e)]),st.correlation(t,e)**2])
+                     st.median([1000*x/y for x,y in zip(t,e)]),st.correlation(t,e)**2,
+                     st.quantiles(t,n=100,method="inclusive")[94],len(t)])

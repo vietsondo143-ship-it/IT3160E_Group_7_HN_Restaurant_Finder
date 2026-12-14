@@ -59,8 +59,19 @@ def corridor(n):
     return 'branches-'+str(n),graph,(0,{4:b.PLACES[4]},100000,4.2,1,xy),Status.FOUND,.4
 
 rows=[]
-def run(case,group,reps):
+order_rng=random.Random(3160)
+def run(case,group):
     name,graph,args,status,km=case
+    names=list(b.MODELS)
+    samples={k:[] for k in names}
+    for j in range(23):
+        order_rng.shuffle(names)
+        for k in names:
+            r=run_single_algorithm(b.MODELS[k],graph,*args)
+            assert r.status==status
+            if r.route: assert math.isclose(r.route.distance_km,km)
+            if j>=3 and status!=Status.NO_ELIGIBLE:
+                samples[k].append(r.elapsed_ms)
     for model,fn in b.MODELS.items():
         instrument=b.CountingGraph(graph)
         result=run_single_algorithm(fn,instrument,*args)
@@ -73,16 +84,12 @@ def run(case,group,reps):
             assert math.isclose(sum(edges),km) and km<=args[4]+1e-9
             if group=='OSM' and name=='default' and model=='UCS':
                 stats['example']=[args[1][route.goal],edges,[args[-1][v] for v in route.path]]
-        times=[]
-        for _ in range(reps):
-            r=run_single_algorithm(fn,graph,*args)
-            assert r.status==status and r.route==route
-            times.append(r.elapsed_ms)
+        times=samples[model]
         rows.append(dict(group=group,case=name,model=model,status=status.name,goals=len(args[1]),
                          meters=km*1000 if route else '',expanded=instrument.expanded,
-                         median_ms=median(times),samples_ms=' '.join(map(str,times))))
-for case in b.scenarios(): run(case,'offline',10)
-for n in (0,12,48,96): run(corridor(n),'corridor',10)
+                         median_ms=median(times) if times else "",samples_ms=' '.join(map(str,times))))
+for case in b.scenarios(): run(case,'offline')
+for n in (0,12,48,96): run(corridor(n),'corridor')
 
 assert (b.DATA/'hanoi_walk.pkl').exists() or (b.DATA/'hanoi_walk.graphml').exists()
 roads,points,groups=ml.load_map_data(b.DATA/'hanoi_walk.graphml',b.DATA/'restaurants.json')
@@ -91,7 +98,7 @@ stats.update(nodes=len(roads),edges=len(gaps),violations=sum(x>1e-9 for x in gap
 start=ml.find_nearest_node(points,ml.DEFAULT_CENTER)
 stats['full']=[]
 for case,(_,budget,rating,cap) in zip(b.real_scenarios(),b.REAL_CASES):
-    run(case,'OSM',3)
+    run(case,'OSM')
     graph,args=b.prepare({n:list(a) for n,a in roads.items()},points.copy(),groups,start,budget,rating,cap,ml.DEFAULT_CENTER)
     r=run_single_algorithm(b.ucs_search,graph,*args)
     stats['full'].append([case[0],len(case[1])-len(case[2][1])-1,len(args[1]),r.status.name,r.route.distance_km if r.route else None])
