@@ -32,9 +32,4 @@ This replaces only `restaurants.json`. To re-download the same pinned 47 MB sour
 
 ## Routing checks
 
-Tested with local `origin/main` at `d627fbc` and the existing 26,950-node HUST map. The loader keeps the highest-rated restaurant per node, leaving 849 destinations. It does this before applying budget constraints, so cheaper alternatives at the same node may disappear. Distances end at the matched node.
-
-| Start | Budget (VND) | Minimum rating | Limit | Observed result |
-| --- | ---: | ---: | ---: | --- |
-| HUST (21.0055, 105.8432) | 100,000 | 3.0 | 0.5 km | UCS, A* and IDA* all reached Mì Cay Seoul – Trần Đại Nghĩa in 310 m. |
-| HUST (21.0055, 105.8432) | 50,000 | 4.0 | 1.5 km | UCS and A* reached Cơm Chay Thiện Tâm – Tạ Quang Bửu in 698 m. IDA* hit its 5-second limit. |
+The submitted graph has 26,948 road nodes and 35,508 undirected edges. The application filters listings before choosing the shortest eligible access link at each junction. With the default HUST query, all three methods return 725.54 m including access links. See report/experiments/results/results.csv.
