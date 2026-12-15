@@ -1,10 +1,15 @@
 # Hanoi Restaurant Finder
 
-IT3160E · Introduction to AI
+IT3160E · Introduction to AI · Group 7
 
 Find the closest restaurant within a walking distance, budget and minimum
 rating near Hanoi University of Science and Technology (HUST). Compare three
 search algorithms on the same pedestrian network and view the route in a browser.
+
+[Project report](report/IT3160E%20Final%20Project%20Report.pdf) ·
+[PowerPoint](Presentation/IT3160E-Group7-Presentation-Final.pptx) ·
+[Slides (PDF)](Presentation/IT3160E-Group7-Presentation-Final.pdf) ·
+[Video demo](Presentation/IT3160E-Group7-Demo-Final.mp4)
 
 ## Quick start
 
@@ -145,4 +150,5 @@ ties by higher rating and then lower price.
 | [Sourcecode/build_restaurants.py](Sourcecode/build_restaurants.py) | Rebuild listings for a changed map |
 | [tests](tests) | Unit tests and benchmarks |
 | [report](report) | Project report and problem formulation |
-| [report/experiments](report/experiments/README.md) | Reproduce the tables, goal-count plots, price sensitivity and IDA* comparisons using the submission map |
+| [report/experiments](report/experiments/README.md) | Experiment scripts, recorded results and instructions for using the bundled map |
+| [Presentation](Presentation) | PowerPoint with embedded demo, PDF slides and standalone MP4 |
